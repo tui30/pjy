@@ -1,0 +1,156 @@
+import { useState, useCallback } from 'react';
+
+export type Player = 'black' | 'white';
+export type Cell = Player | null;
+export type Board = Cell[][];
+
+interface GameState {
+  board: Board;
+  currentPlayer: Player;
+  winner: Player | 'draw' | null;
+  winningLine: [number, number][] | null;
+}
+
+const BOARD_SIZE = 15;
+
+const createEmptyBoard = (): Board => {
+  return Array(BOARD_SIZE).fill(null).map(() => Array(BOARD_SIZE).fill(null));
+};
+
+const checkDirection = (
+  board: Board,
+  row: number,
+  col: number,
+  player: Player,
+  dRow: number,
+  dCol: number
+): [number, number][] | null => {
+  const line: [number, number][] = [[row, col]];
+  
+  // Check positive direction
+  for (let i = 1; i < 5; i++) {
+    const newRow = row + dRow * i;
+    const newCol = col + dCol * i;
+    if (
+      newRow >= 0 && newRow < BOARD_SIZE &&
+      newCol >= 0 && newCol < BOARD_SIZE &&
+      board[newRow][newCol] === player
+    ) {
+      line.push([newRow, newCol]);
+    } else {
+      break;
+    }
+  }
+  
+  // Check negative direction
+  for (let i = 1; i < 5; i++) {
+    const newRow = row - dRow * i;
+    const newCol = col - dCol * i;
+    if (
+      newRow >= 0 && newRow < BOARD_SIZE &&
+      newCol >= 0 && newCol < BOARD_SIZE &&
+      board[newRow][newCol] === player
+    ) {
+      line.push([newRow, newCol]);
+    } else {
+      break;
+    }
+  }
+  
+  return line.length >= 5 ? line : null;
+};
+
+const checkWinner = (
+  board: Board,
+  row: number,
+  col: number,
+  player: Player
+): [number, number][] | null => {
+  const directions: [number, number][] = [
+    [0, 1],   // Horizontal
+    [1, 0],   // Vertical
+    [1, 1],   // Diagonal \
+    [1, -1],  // Diagonal /
+  ];
+  
+  for (const [dRow, dCol] of directions) {
+    const line = checkDirection(board, row, col, player, dRow, dCol);
+    if (line) return line;
+  }
+  
+  return null;
+};
+
+const isBoardFull = (board: Board): boolean => {
+  return board.every(row => row.every(cell => cell !== null));
+};
+
+export const useGomoku = () => {
+  const [gameState, setGameState] = useState<GameState>({
+    board: createEmptyBoard(),
+    currentPlayer: 'black',
+    winner: null,
+    winningLine: null,
+  });
+
+  const placeStone = useCallback((row: number, col: number): boolean => {
+    if (gameState.winner || gameState.board[row][col]) {
+      return false;
+    }
+
+    setGameState(prev => {
+      const newBoard = prev.board.map(r => [...r]);
+      newBoard[row][col] = prev.currentPlayer;
+
+      const winningLine = checkWinner(newBoard, row, col, prev.currentPlayer);
+      
+      if (winningLine) {
+        return {
+          ...prev,
+          board: newBoard,
+          winner: prev.currentPlayer,
+          winningLine,
+        };
+      }
+
+      if (isBoardFull(newBoard)) {
+        return {
+          ...prev,
+          board: newBoard,
+          winner: 'draw',
+        };
+      }
+
+      return {
+        ...prev,
+        board: newBoard,
+        currentPlayer: prev.currentPlayer === 'black' ? 'white' : 'black',
+      };
+    });
+
+    return true;
+  }, [gameState.winner, gameState.board]);
+
+  const resetGame = useCallback(() => {
+    setGameState({
+      board: createEmptyBoard(),
+      currentPlayer: 'black',
+      winner: null,
+      winningLine: null,
+    });
+  }, []);
+
+  const isWinningCell = useCallback((row: number, col: number): boolean => {
+    if (!gameState.winningLine) return false;
+    return gameState.winningLine.some(([r, c]) => r === row && c === col);
+  }, [gameState.winningLine]);
+
+  return {
+    board: gameState.board,
+    currentPlayer: gameState.currentPlayer,
+    winner: gameState.winner,
+    placeStone,
+    resetGame,
+    isWinningCell,
+  };
+};
